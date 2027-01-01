@@ -7,7 +7,8 @@ use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\Fact;
 use Fisharebest\Webtrees\Family;
 use Fisharebest\Webtrees\Gedcom;
-use Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException;
+use Fisharebest\Webtrees\Date;
+use Fisharebest\Webtrees\Http\Exceptions\HttpForbiddenException;
 use Fisharebest\Webtrees\Http\Exceptions\HttpNotFoundException;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\NoReplyUser;
@@ -19,8 +20,7 @@ use Fisharebest\Webtrees\Services\UserService;
 use Fisharebest\Webtrees\SiteUser;
 use Fisharebest\Webtrees\Tree;
 use Fisharebest\Webtrees\User;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
+use Fisharebest\Collection\Collection;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -74,12 +74,12 @@ class CronController implements RequestHandlerInterface
     private function run(Request $request): Response
     {
         if ($request->getQueryParams()['key'] !== $this->module->getSettingCronKey()) {
-            throw new HttpAccessDeniedException();
+            throw new HttpForbiddenException();
         }
 
         $counter = 0;
 
-        $this->users->all()->each(function(User $user) use (&$counter) {
+        foreach ($this->users->all() as $user) {
             $reminders = [];
 
             if (filter_var($user->getPreference(ReminderModule::SETTING_EMAIL_NAME, 'false'), FILTER_VALIDATE_BOOLEAN)) {
@@ -87,16 +87,16 @@ class CronController implements RequestHandlerInterface
             }
 
             if (empty($reminders)) {
-                return;
+                continue;
             }
 
             Auth::login($user);
             I18N::init($user->getPreference(User::PREF_LANGUAGE, 'en'));
 
-            $startJd = Registry::timestampFactory()->now()->julianDay();
-            $endJd = Registry::timestampFactory()->now()->julianDay();
+            $startJd = Registry::timestampFactory()->todayJulianDay();
+            $endJd = Registry::timestampFactory()->todayJulianDay();
 
-            $this->trees->all()->each(function(Tree $tree) use ($user, $reminders, $startJd, $endJd, &$counter) {
+            foreach ($this->trees->all() as $tree) {
                 $facts = $this->events->getEventsList(
                     $startJd,
                     $endJd,
@@ -118,9 +118,9 @@ class CronController implements RequestHandlerInterface
                     $this->sendFacts($tree, $user, $facts, $reminders);
                     $counter++;
                 }
-            });
+            }
             Auth::logout();
-        });
+        }
 
         return response([
             'success' => true,
@@ -159,22 +159,36 @@ class CronController implements RequestHandlerInterface
         );
     }
 
-    private function groupFacts(Collection $facts): Collection
+    /**
+     * The facts in date order from today, grouped by their day and month, e.g. "12 May".
+     *
+     * @return array<string, list<Fact>>
+     */
+    private function groupFacts(Collection $facts): array
     {
-        return $facts
-            ->sortBy(static function(Fact $fact) {
-                $month = strip_tags($fact->date()->display(null, '%m'));
-                $day = strip_tags($fact->date()->display(null, '%d'));
-                $day = !empty($day) ? $day : '01';
+        $today = Registry::timestampFactory()->now();
+        $sortKey = static function(Fact $fact) use ($today): string {
+            $date = $fact->date()->minimumDate();
+            $month = max(1, $date->month());
+            $day = max(1, $date->day());
+            $year = $today->setDate($today->year, $month, $day)->startOfDay()->lessThan($today->startOfDay())
+                ? $today->year + 1
+                : $today->year;
 
-                $year = Carbon::createFromFormat('m d', "{$month} {$day}")->isPast()
-                    ? Carbon::now()->addYear()->format('Y')
-                    : Carbon::now()->format('Y');
+            return sprintf('%04d%02d%02d', $year, $month, $day);
+        };
 
-                return $year . $month . $day;
-            })
-            ->groupBy(static function(Fact $fact) {
-                return strip_tags($fact->date()->display(null, '%j %F'));
-            });
+        $sorted = $facts->array();
+        usort($sorted, static fn(Fact $a, Fact $b): int => strcmp($sortKey($a), $sortKey($b)));
+
+        $groups = [];
+
+        foreach ($sorted as $fact) {
+            $date = $fact->date()->minimumDate();
+            $label = strip_tags((new Date(trim(($date->day() > 0 ? $date->day() . ' ' : '') . $date->gedcomMonth())))->display());
+            $groups[$label][] = $fact;
+        }
+
+        return $groups;
     }
 }

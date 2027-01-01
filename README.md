@@ -7,7 +7,7 @@ This module send message with list of the anniversaries that occur today.
 ## System requirements
 Same as [webtrees#system-requirements](https://github.com/fisharebest/webtrees#system-requirements) and cron.
 
-Works with 2.1.x and 2.2.x version.
+Works with 2.3.x version.
 
 ## Installation
 1. Download the [latest release](https://github.com/UksusoFF/webtrees-reminder/releases/latest)
@@ -18,6 +18,8 @@ Works with 2.1.x and 2.2.x version.
 
 ### Old version
 For webtrees 2.0.x, you can use [version 2.0.6](https://github.com/UksusoFF/webtrees-reminder/releases/tag/v2.0.6).
+
+For webtrees 2.1.x and 2.2.x, you can use [version 2.1.2](https://github.com/UksusoFF/webtrees-reminder/releases/tag/v2.1.2).
 
 ## Todo
 * Make notification config per tree
