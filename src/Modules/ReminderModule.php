@@ -2,11 +2,10 @@
 
 namespace UksusoFF\WebtreesModules\Reminder\Modules;
 
-use Aura\Router\Route;
-use Aura\Router\RouterContainer;
-use Fig\Http\Message\RequestMethodInterface;
+use Fisharebest\Webtrees\Enums\HttpRequestMethod;
 use Fisharebest\Webtrees\Http\Exceptions\HttpNotFoundException;
-use Fisharebest\Webtrees\Http\RequestHandlers\AccountUpdate;
+use Fisharebest\Webtrees\Http\Routing\Route;
+use Fisharebest\Webtrees\Http\Controllers\Account;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Module\AbstractModule;
 use Fisharebest\Webtrees\Module\ModuleConfigInterface;
@@ -15,11 +14,11 @@ use Fisharebest\Webtrees\Module\ModuleCustomInterface;
 use Fisharebest\Webtrees\Module\ModuleCustomTrait;
 use Fisharebest\Webtrees\Module\ModuleGlobalInterface;
 use Fisharebest\Webtrees\Module\ModuleGlobalTrait;
+use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Services\UserService;
 use Fisharebest\Webtrees\Tree;
 use Fisharebest\Webtrees\User;
 use Fisharebest\Webtrees\View;
-use Illuminate\Support\Str;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -61,33 +60,24 @@ class ReminderModule extends AbstractModule implements ModuleCustomInterface, Mo
     {
         View::registerNamespace($this->name(), $this->resourcesFolder() . 'views/');
 
-        $router = AppHelper::get(RouterContainer::class);
-        assert($router instanceof RouterContainer);
+        // webtrees 2.3 takes a route's controller from its container and names the route after it.
+        Registry::container()->set(AdminController::class, new AdminController($this));
+        Registry::container()->set(CronController::class, new CronController($this));
 
-        $map = $router->getMap();
-
-        $map
-            ->get(
-                AdminController::ROUTE_PREFIX,
-                '/admin/' . AdminController::ROUTE_PREFIX . '/{action}',
-                new AdminController($this)
-            )
-            ->allows(RequestMethodInterface::METHOD_POST);
-
-        $map
-            ->get(
-                CronController::ROUTE_PREFIX,
-                '/' . CronController::ROUTE_PREFIX . '/{action}',
-                new CronController($this)
-            )
-            ->allows(RequestMethodInterface::METHOD_POST);
+        $routes = Registry::routeFactory()->routeMap();
+        $routes->add('/admin/' . AdminController::ROUTE_PREFIX . '/{action}', AdminController::class);
+        $routes->add('/' . CronController::ROUTE_PREFIX . '/{action}', CronController::class);
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $route = $request->getAttribute('route');
 
-        if (!empty($route) && $route instanceof Route && $route->name === AccountUpdate::class) {
+        if (
+            $route instanceof Route
+            && $route->controller === Account::class
+            && $request->getMethod() === HttpRequestMethod::POST->value
+        ) {
             $user = $request->getAttribute('user');
             assert($user instanceof User);
 
@@ -168,7 +158,7 @@ class ReminderModule extends AbstractModule implements ModuleCustomInterface, Mo
         $key = $this->getPreference(self::SETTING_CRON_KEY_NAME);
 
         if (empty($key)) {
-            $key = Str::random();
+            $key = random_string(16);
             $this->setPreference(self::SETTING_CRON_KEY_NAME, $key);
         }
 
@@ -213,7 +203,7 @@ class ReminderModule extends AbstractModule implements ModuleCustomInterface, Mo
 
     public function getConfigLink(): string
     {
-        return route(AdminController::ROUTE_PREFIX, [
+        return route(AdminController::class, [
             'action' => 'config',
         ]);
     }

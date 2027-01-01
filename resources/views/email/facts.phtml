@@ -1,6 +1,6 @@
 <?php
 /** @var string $subject */
-/** @var \Illuminate\Support\Collection $items */
+/** @var array<string, list<\Fisharebest\Webtrees\Fact>> $items */
 /** @var \Fisharebest\Webtrees\Fact $fact */
 ?>
 
@@ -14,8 +14,8 @@
         <?= $fact->label() ?>:
         <a href="<?= e($record->url()) ?>"><?= $record->fullName() ?></a>
 
-        <?php $year = $fact->date()->display(null, '%Y'); ?>
-        <?php if (!empty($year)) : ?>
+        <?php $year = $fact->date()->minimumDate()->year() > 0 ? \Fisharebest\Webtrees\I18N::digits($fact->date()->minimumDate()->year()) : ''; ?>
+        <?php if ($year !== '') : ?>
             (<?= $year ?> / <?= $fact->anniv ?>)
         <?php endif ?>
         <br/>

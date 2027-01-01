@@ -4,9 +4,9 @@ namespace UksusoFF\WebtreesModules\Reminder\Http\Controllers;
 
 use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\FlashMessages;
-use Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException;
+use Fisharebest\Webtrees\Http\Controllers\ControlPanel;
+use Fisharebest\Webtrees\Http\Exceptions\HttpForbiddenException;
 use Fisharebest\Webtrees\Http\Exceptions\HttpNotFoundException;
-use Fisharebest\Webtrees\Http\RequestHandlers\ControlPanel;
 use Fisharebest\Webtrees\Http\ViewResponseTrait;
 use Fisharebest\Webtrees\I18N;
 use Psr\Http\Message\ResponseInterface as Response;
@@ -34,7 +34,7 @@ class AdminController implements RequestHandlerInterface
         $this->layout = 'layouts/administration';
 
         if (!Auth::isAdmin()) {
-            throw new HttpAccessDeniedException();
+            throw new HttpForbiddenException();
         }
 
         switch ($request->getAttribute('action')) {
@@ -60,14 +60,14 @@ class AdminController implements RequestHandlerInterface
             ],
             'routes' => [
                 // Crontab can't work with percents. So we replace this.
-                'cron' => str_replace('%2F', '/', route(CronController::ROUTE_PREFIX, [
+                'cron' => str_replace('%2F', '/', route(CronController::class, [
                     'action' => 'run',
                     'key' => $this->module->getSettingCronKey(),
                 ])),
-                'data' => route(self::ROUTE_PREFIX, [
+                'data' => route(self::class, [
                     'action' => 'data',
                 ]),
-                'events' => route(self::ROUTE_PREFIX, [
+                'events' => route(self::class, [
                     'action' => 'update',
                     'type' => 'events',
                 ]),
@@ -95,14 +95,14 @@ class AdminController implements RequestHandlerInterface
             'draw' => $request->getQueryParams()['draw'] ?? '1',
             'recordsTotal' => $total,
             'recordsFiltered' => $total,
-            'data' => $rows->map(function($row) {
+            'data' => array_map(function($row) {
                 return [
                     $row->user_id,
                     $row->real_name,
                     $row->email,
                     view($this->module->name() . '::admin/parts/reminder_email', [
                         'id' => $row->user_id,
-                        'url' => route(self::ROUTE_PREFIX, [
+                        'url' => route(self::class, [
                             'action' => 'update',
                             'type' => 'email',
                             'id' => $row->user_id,
@@ -110,7 +110,7 @@ class AdminController implements RequestHandlerInterface
                         'checked' => $this->module->getSettingUserReminder($row->user_id, ReminderModule::SETTING_EMAIL_NAME),
                     ]),
                 ];
-            }),
+            }, $rows),
         ]);
     }
 
@@ -132,7 +132,7 @@ class AdminController implements RequestHandlerInterface
 
                 FlashMessages::addMessage(I18N::translate('Reminder events config saved'));
 
-                return redirect(route(self::ROUTE_PREFIX, [
+                return redirect(route(self::class, [
                     'action' => 'config',
                 ]));
             default:
